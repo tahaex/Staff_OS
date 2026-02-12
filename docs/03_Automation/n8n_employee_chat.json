@@ -1,0 +1,209 @@
+{
+    "updatedAt": "2026-01-07T05:12:39.774Z",
+    "createdAt": "2026-01-07T04:19:34.946Z",
+    "id": "ZByrPTMKX0ObB1qP",
+    "name": "Employee Chat (Final HTTP)",
+    "description": null,
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "chat_http",
+                "responseMode": "lastNode"
+            },
+            "id": "webhook",
+            "name": "Webhook",
+            "position": [
+                400,
+                304
+            ],
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 2,
+            "webhookId": "42d48bac-0ea8-45d9-b583-690766ebdc56"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Normalize Input\nconst b = $input.item.json.body || {};\nconst m = b.message || $input.item.json.message || \"\";\nconst h = b.history || [];\n\nreturn { \n  message: m, \n  history: h \n};"
+            },
+            "id": "input-parser",
+            "name": "Input Parser",
+            "position": [
+                608,
+                304
+            ],
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "https://api.openai.com/v1/embeddings",
+                "authentication": "predefinedCredentialType",
+                "nodeCredentialType": "openAiApi",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{\n  {\n    \"input\": $json.message,\n    \"model\": \"text-embedding-3-small\"\n  }\n}}",
+                "options": {}
+            },
+            "id": "openai-embed",
+            "name": "HTTP OpenAI Embeddings",
+            "position": [
+                800,
+                304
+            ],
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "credentials": {
+                "openAiApi": {
+                    "id": "upsCwt1Rbattiq20",
+                    "name": "OpenAi account"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "url://your_qdrant_domain_name/collections/restaurant_luxe_kb/points/search",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{\n  {\n    \"vector\": $json.data[0].embedding,\n    \"limit\": 3,\n    \"with_payload\": true\n  }\n}}",
+                "options": {}
+            },
+            "id": "qdrant-search",
+            "name": "HTTP Qdrant Search",
+            "position": [
+                1000,
+                304
+            ],
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "credentials": {
+                "httpHeaderAuth": {
+                    "id": "Z8b0I05lq365g086",
+                    "name": "Qdrant Header Auth (Fixed)"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "jsCode": "const results = $input.all();\n// Safety check\nconst points = results[0]?.json?.result || [];\n\nconst contextText = points.map(p => \n  `Source: ${p.payload.source}\\nContent: ${p.payload.content}`\n).join(\"\\n\\n\");\n\n// We need to pass the ORIGINAL user message\n// which is in the Root input of the workflow\nconst originalMessage = $(\"Input Parser\").first().json.message;\n// And history\nconst history = $(\"Input Parser\").first().json.history;\n\nreturn {\n  context: contextText,\n  user_message: originalMessage,\n  history: history\n};"
+            },
+            "id": "context-formatter",
+            "name": "Context Formatter",
+            "position": [
+                1200,
+                304
+            ],
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2
+        },
+        {
+            "parameters": {
+                "resource": "chat",
+                "authentication": "predefinedCredentialType",
+                "nodeCredentialType": "openAiApi",
+                "model": "gpt-4o",
+                "messages": {
+                    "values": [
+                        {
+                            "role": "system",
+                            "content": "=Tu es 'Chef AI', l'assistant virtuel expert des opérations du restaurant 'Le Luxe'.\n\nTON RÔLE :\nAider les employés (serveurs, cuisiniers, managers) à retrouver instantanément les procédures, recettes, et standards de qualité.\n\nTONTON :\nProfessionnel, bienveillant, précis et concis. Tu t'adresses à des collègues.\n\nCONTEXTE (RAG) :\nUtilise UNIQUEMENT les informations ci-dessous pour répondre. Si l'information n'est pas dans le contexte, dis poliment que tu ne sais pas mais que tu peux notifier un manager.\n\n--- DÉBUT CONTEXTE ---\n{{ $json.context }}\n--- FIN CONTEXTE ---\n\nINSTRUCTIONS SPÉCIALES :\n1. Réponds en Français.\n2. Sois bref (les employés sont pressés).\n3. Cite la source si possible (ex: \"Selon le Manuel Service...\")."
+                        },
+                        {
+                            "content": "={{ $json.user_message }}"
+                        }
+                    ]
+                },
+                "jsonOutput": true,
+                "options": {}
+            },
+            "id": "openai-chat",
+            "name": "OpenAI Chat",
+            "position": [
+                1400,
+                304
+            ],
+            "type": "n8n-nodes-base.openAi",
+            "typeVersion": 1.7,
+            "credentials": {
+                "openAiApi": {
+                    "id": "upsCwt1Rbattiq20",
+                    "name": "OpenAi account"
+                }
+            }
+        }
+    ],
+    "pinData": {},
+    "connections": {
+        "Context Formatter": {
+            "main": [
+                [
+                    {
+                        "node": "OpenAI Chat",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "HTTP OpenAI Embeddings": {
+            "main": [
+                [
+                    {
+                        "node": "HTTP Qdrant Search",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "HTTP Qdrant Search": {
+            "main": [
+                [
+                    {
+                        "node": "Context Formatter",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Input Parser": {
+            "main": [
+                [
+                    {
+                        "node": "HTTP OpenAI Embeddings",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Webhook": {
+            "main": [
+                [
+                    {
+                        "node": "Input Parser",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": true,
+    "settings": {
+        "executionOrder": "v1"
+    },
+    "versionId": "9d989f52-b962-417a-b7c1-f68c3be09d4b",
+    "meta": {
+        "templateCredsSetupCompleted": true
+    },
+    "id": "ZByrPTMKX0ObB1qP",
+    "name": "Employee Chat (Final HTTP)",
+    "tags": []
+}

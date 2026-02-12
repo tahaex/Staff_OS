@@ -1,0 +1,204 @@
+{
+    "nodes": [
+        {
+            "parameters": {
+                "rule": {
+                    "interval": [
+                        {
+                            "field": "hours",
+                            "minutes": 0
+                        }
+                    ]
+                }
+            },
+            "id": "schedule-trigger",
+            "name": "Check Hourly",
+            "type": "n8n-nodes-base.scheduleTrigger",
+            "typeVersion": 1,
+            "position": [
+                460,
+                240
+            ]
+        },
+        {
+            "parameters": {
+                "resource": "file",
+                "operation": "list",
+                "path": "/AI_Docs"
+            },
+            "id": "nextcloud-list",
+            "name": "List Files in /AI_Docs",
+            "type": "n8n-nodes-base.nextcloud",
+            "typeVersion": 1,
+            "position": [
+                680,
+                240
+            ],
+            "credentials": {
+                "nextcloudApi": {
+                    "id": "NextcloudApi",
+                    "name": "NextcloudApi account"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "resource": "file",
+                "operation": "download",
+                "path": "={{ $json.path }}"
+            },
+            "id": "nextcloud-download",
+            "name": "Download PDF",
+            "type": "n8n-nodes-base.nextcloud",
+            "typeVersion": 1,
+            "position": [
+                900,
+                240
+            ],
+            "credentials": {
+                "nextcloudApi": {
+                    "id": "NextcloudApi",
+                    "name": "NextcloudApi account"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "chunkSize": 500,
+                "chunkOverlap": 50
+            },
+            "id": "splitter",
+            "name": "Recursive Character Text Splitter",
+            "type": "n8n-nodes-base.textSplitterRecursiveCharacter",
+            "typeVersion": 1,
+            "position": [
+                1120,
+                380
+            ]
+        },
+        {
+            "parameters": {
+                "operation": "insert",
+                "collection": "restaurant_docs",
+                "options": {
+                    "createCollection": true
+                }
+            },
+            "id": "qdrant-insert",
+            "name": "Qdrant Vector Store",
+            "type": "n8n-nodes-base.vectorStoreQdrant",
+            "typeVersion": 1,
+            "position": [
+                1320,
+                240
+            ],
+            "credentials": {
+                "qdrantApi": {
+                    "id": "QdrantApi",
+                    "name": "QdrantApi account"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "model": "text-embedding-3-small"
+            },
+            "id": "openai-embeddings",
+            "name": "Embeddings OpenAI",
+            "type": "n8n-nodes-base.embeddingsOpenAi",
+            "typeVersion": 1,
+            "position": [
+                1320,
+                420
+            ],
+            "credentials": {
+                "openAiApi": {
+                    "id": "OpenAiApi",
+                    "name": "OpenAiApi account"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "dataType": "binary",
+                "binaryPropertyName": "data"
+            },
+            "id": "extract-text",
+            "name": "Default Data Loader",
+            "type": "n8n-nodes-base.documentLoaderDefault",
+            "typeVersion": 1,
+            "position": [
+                1120,
+                240
+            ]
+        }
+    ],
+    "connections": {
+        "Check Hourly": {
+            "main": [
+                [
+                    {
+                        "node": "List Files in /AI_Docs",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "List Files in /AI_Docs": {
+            "main": [
+                [
+                    {
+                        "node": "Download PDF",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Download PDF": {
+            "main": [
+                [
+                    {
+                        "node": "Default Data Loader",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Recursive Character Text Splitter": {
+            "ai_textSplitter": [
+                [
+                    {
+                        "node": "Default Data Loader",
+                        "type": "ai_textSplitter",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Embeddings OpenAI": {
+            "ai_embedding": [
+                [
+                    {
+                        "node": "Qdrant Vector Store",
+                        "type": "ai_embedding",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Default Data Loader": {
+            "ai_document": [
+                [
+                    {
+                        "node": "Qdrant Vector Store",
+                        "type": "ai_document",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}
